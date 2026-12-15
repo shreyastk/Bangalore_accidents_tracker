@@ -1,8 +1,8 @@
 // Offline shell for the PWA. Network-first so users always get the latest
 // pages and data; the cache is only a fallback when the network is down.
 // Bump CACHE whenever SHELL changes — old caches are deleted on activate.
-const CACHE = 'bat-shell-v3';
-const SHELL = ['/', '/index.html', '/dashboard.html', '/report.html', '/emergency.html', '/civic.html', '/css/main.css', '/css/dashboard.css', '/css/sidebar.css', '/js/bat-config.js', '/js/home-data.js', '/accident_data.json', '/js/sidebar.js', '/js/i18n.js', '/js/pwa.js', '/logo.png', '/logo-mark.png'];
+const CACHE = 'bat-shell-v4';
+const SHELL = ['/', '/index.html', '/dashboard.html', '/report.html', '/emergency.html', '/civic.html', '/css/main.css', '/css/dashboard.css', '/css/sidebar.css', '/js/bat-config.js', '/js/home-data.js', '/js/public-data.js', '/js/dashboard-app.js', '/js/trends-app.js', '/accident_data.json', '/js/sidebar.js', '/js/i18n.js', '/js/pwa.js', '/logo.png', '/logo-mark.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

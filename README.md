@@ -6,9 +6,11 @@ Explore reported road accidents across Bangalore. Filter the map by date, area o
 
 ## Where the numbers come from
 
-The public Cloudflare homepage and map use the [published accident dataset](Frontend/accident_data.json). The homepage counts active records with map coordinates and ranks the five areas with the most recorded incidents. These counts reflect the published snapshot and do not measure risk per journey.
+The [homepage](https://accidents.blr-roads.workers.dev/) and map read active, geolocated reports from Supabase on each visit. The map loads the full GeoJSON collection. The homepage combines area totals across zones to rank the five areas with the most incidents. Both use database functions that avoid the row limit on individual table queries.
 
-With the Express API configured, the homepage reads totals from `/api/meta` and ranks areas using `/api/accidents`. If the API is unavailable, it falls back to the published dataset.
+The severity chart includes reports without dates. The monthly chart includes only dated reports. Counts measure reported incidents, not risk per journey.
+
+Where an Express API is configured, the app tries it first. If the live sources are unavailable, the pages label the [saved dataset](Frontend/accident_data.json) as a fallback.
 
 ## Project guide
 

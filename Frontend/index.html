@@ -403,7 +403,9 @@
         el.textContent = value;
         animateCounter(el, value);
       }
-      if (snapshot) source.textContent = 'These counts and rankings use the published map dataset.';
+      source.textContent = snapshot
+        ? 'Live data unavailable. Showing the saved map dataset.'
+        : 'Showing active reports with map coordinates.';
       renderHotspots(container, hotspots);
     } catch (error) {
       console.error('Could not load the accident overview', error);

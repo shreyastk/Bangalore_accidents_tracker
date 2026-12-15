@@ -1,3 +1,4 @@
+import { readPublicData } from './public-data.js';
 const API = (window.BAT_CONFIG?.apiBase || '').replace(/\/$/, '');
 
 let chartTrendsInstance = null;
@@ -27,28 +28,13 @@ function hexToRGBA(hex, alpha = 1) {
 async function computeFallbackStats() {
   let rows = [];
 
-  // 1. Try Supabase
   try {
-    const sb = window.supabase || (window.SupabaseAuthClient?.getClient ? window.SupabaseAuthClient.getClient() : null);
-    if (sb) {
-      const { data, error } = await sb
-        .from('accidents')
-        .select('accident_date, date_raw, severity, area, zone')
-        .eq('status', 'active');
-      if (!error && Array.isArray(data) && data.length > 0) {
-        rows = data;
-      }
-    }
-  } catch (_) {}
-
-  // 2. Fall back to local accident_data.json
-  if (!rows.length) {
-    try {
-      const res = await fetch('accident_data.json', { cache: 'no-store' });
-      if (res.ok) {
-        rows = (await res.json()).filter(r => r && r.status === 'active');
-      }
-    } catch (_) {}
+    const res = await fetch('accident_data.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    rows = (await res.json()).filter(r => r && r.status === 'active');
+  } catch (error) {
+    console.warn('Saved trend data unavailable', error);
+    return null;
   }
 
   // Aggregate monthly
@@ -117,25 +103,40 @@ async function renderAll() {
   let byTime = { byHour: [], byDay: [], matrix: [] };
   let byArea = [];
 
-  try {
-    const results = await Promise.all([
-      fetchJson('/api/stats/trends'),
-      fetchJson('/api/stats/by-time'),
-      fetchJson('/api/stats/by-area')
-    ]);
-    monthly = results[0] || [];
-    byTime = results[1] || byTime;
-    byArea = results[2] || [];
-  } catch (e) {
-    console.warn('API stats unavailable, calculating statistics client-side from dataset:', e.message);
-    const fallback = await computeFallbackStats();
-    monthly = fallback.monthly;
-    byTime = fallback.byTime;
-    byArea = fallback.byArea;
+  let source = 'Active reports';
+  let results;
+  if (API) {
+    try {
+      results = await Promise.all([
+        fetchJson('/api/stats/trends'), fetchJson('/api/stats/by-time'), fetchJson('/api/stats/by-area'),
+      ]);
+    } catch (error) { console.warn('Trends API unavailable', error); }
   }
+  if (!results) {
+    try {
+      results = await Promise.all([
+        readPublicData('get_stats_monthly'), readPublicData('get_stats_by_time'), readPublicData('get_stats_by_area'),
+      ]);
+    } catch (error) { console.warn('Public trends unavailable', error); }
+  }
+  const note = document.getElementById('trend-coverage');
+  if (results) {
+    [monthly, byTime, byArea] = results;
+  } else {
+    const fallback = await computeFallbackStats();
+    if (!fallback) {
+      note.textContent = 'Accident data is currently unavailable.';
+      return;
+    }
+    ({ monthly, byTime, byArea } = fallback);
+    source = 'Saved reports';
+  }
+  const sum = rows => rows.reduce((total, row) => total + Number(row.total), 0);
+  note.textContent = source + ' with coordinates: ' + sum(byArea) + '. ' +
+    sum(monthly) + ' have dates for the monthly chart.';
 
   renderTrendsChart(monthly);
-  renderSeverityChart(monthly);
+  renderSeverityChart(byArea);
   renderAreasChart(byArea);
   renderByHourChart(byTime?.byHour || []);
   renderByDayChart(byTime?.byDay || []);
@@ -173,14 +174,14 @@ function renderTrendsChart(data) {
   });
 }
 
-function renderSeverityChart(monthly) {
+function renderSeverityChart(byArea) {
   const el = document.getElementById('chart-severity');
   if (!el) return;
   const ctx = el.getContext('2d');
   if (chartSeverityInstance) chartSeverityInstance.destroy();
 
   const sum = { fatal: 0, serious: 0, minor: 0 };
-  (monthly || []).forEach(m => {
+  (byArea || []).forEach(m => {
     sum.fatal += Number(m.fatal || 0);
     sum.serious += Number(m.serious || 0);
     sum.minor += Number(m.minor || 0);

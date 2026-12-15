@@ -95,7 +95,7 @@
       <aside>
         <div class="card">
           <h3>Controls</h3>
-          <p style="margin-bottom:var(--space-sm)">Charts cover every verified (active) accident. For date, area and severity filters, use the <a href="dashboard.html" style="color:var(--color-primary);font-weight:600">dashboard map</a>.</p>
+          <p style="margin-bottom:var(--space-sm)"><span id="trend-coverage" role="status">Loading report counts…</span> For date, area and severity filters, use the <a href="dashboard.html" style="color:var(--color-primary);font-weight:600">dashboard map</a>.</p>
           <div style="margin-top:var(--space-md)">
             <button class="btn btn-primary" id="refresh-btn">Refresh</button>
             <a class="btn btn-outline" id="download-csv" href="#" style="margin-left:8px">Download CSV</a>
@@ -107,7 +107,7 @@
           <h3>Notes</h3>
           <ul style="margin:0;padding-left:1rem;color:var(--text-muted)">
             <li>Only records with coordinates and status 'active' are included.</li>
-            <li>Monthly groups are returned as YYYY-MM from the server.</li>
+            <li>Monthly totals include only reports with a known date.</li>
           </ul>
         </div>
       </aside>

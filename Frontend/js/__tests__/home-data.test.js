@@ -10,7 +10,32 @@ afterEach(() => {
 });
 
 describe('homepage accident overview', () => {
-  it('on a static host only requests the published dataset and counts active mapped incidents', async () => {
+  it('on Cloudflare sums all public groups across zones, even above 1,000 reports', async () => {
+    const fetch = vi.fn().mockResolvedValue(json([
+      { area: 'Hebbal', zone: 'North', total: 700, fatal: 100, serious: 40 },
+      { area: 'Hebbal', zone: 'Other', total: 300, fatal: 30, serious: 50 },
+      { area: 'HSR', zone: 'South', total: 188, fatal: 20, serious: 10 },
+    ]));
+    vi.stubGlobal('fetch', fetch);
+    const overview = await loadOverview('', { supabaseUrl: 'https://db.example', supabaseAnonKey: 'public' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('https://db.example/rest/v1/rpc/get_stats_by_area',
+      expect.objectContaining({ headers: { apikey: 'public' }, cache: 'no-store' }));
+    expect(overview).toMatchObject({
+      snapshot: false, counts: { total: 1188, serious: 100, fatal: 150 }, areaCount: 2,
+      hotspots: [{ area: 'Hebbal', total: 1000, serious: 90, fatal: 130 }, { area: 'HSR', total: 188 }],
+    });
+  });
+
+  it('falls back to a labelled snapshot when the public database is offline', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce(json([incident])));
+    const overview = await loadOverview('', { supabaseUrl: 'https://db.example', supabaseAnonKey: 'public' });
+    expect(overview).toMatchObject({ snapshot: true, counts: { total: 1 } });
+  });
+
+  it('without a database counts only active mapped incidents in the snapshot', async () => {
     const fetch = vi.fn().mockResolvedValue(json([
       incident, { ...incident, severity: 'fatal' }, { ...incident, area: 'HSR', severity: 'minor' },
       { ...incident, status: 'pending' }, { ...incident, hasCoords: false }, { ...incident, lat: null },

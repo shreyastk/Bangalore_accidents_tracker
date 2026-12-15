@@ -1,3 +1,4 @@
+import { readPublicData } from './public-data.js';
 (function () {
   'use strict';
 
@@ -105,14 +106,18 @@
     const res = await fetch(`${API_BASE}/api/accidents?${qs}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`API ${res.status}`);
     const fc = await res.json();
-    if (!fc || fc.type !== 'FeatureCollection') return emptyFC();
-    fc.features = (fc.features || []).map(f => ({
+    return normalizeCollection(fc);
+  }
+
+  function normalizeCollection(fc) {
+    if (fc?.type !== 'FeatureCollection' || !Array.isArray(fc.features)) throw new Error('Invalid accident map');
+    fc.features = fc.features.map(f => ({
       ...f,
       properties: {
         ...f.properties,
         zone: f.properties.zone || inferZone(f.properties.area),
         date: f.properties.date || f.properties.date_raw || '—',
-        isUser: false,
+        isUser: Boolean(f.properties.isUser),
       },
     }));
     return fc;
@@ -144,18 +149,25 @@
   }
 
   async function loadAll(filters) {
-    let fc = emptyFC(), label = 'Local JSON';
+    let fc, label = 'Active reports';
     if (API_BASE) {
-      try   { fc = await loadFromApi(filters); label = 'PostgreSQL + PostGIS'; }
-      catch (e) {
-        console.warn('API offline — falling back to JSON', e);
-        try { fc = await loadJsonFallback(); label = 'Local JSON (API offline)'; } catch {}
-      }
-    } else {
-      try { fc = await loadJsonFallback(); } catch {}
+      try { fc = await loadFromApi(filters); }
+      catch (error) { console.warn('Map API unavailable', error); }
     }
-    // API data is authoritative. Local storage is used only by the offline fallback.
-    if (label !== 'PostgreSQL + PostGIS') fc = mergeUserReports(fc);
+    if (!fc && CFG.supabaseUrl) {
+      try { fc = normalizeCollection(await readPublicData('get_accidents_fc')); }
+      catch (error) { console.warn('Public accident map unavailable', error); }
+    }
+    if (!fc) {
+      try {
+        fc = mergeUserReports(await loadJsonFallback());
+        label = 'Offline snapshot';
+      } catch (error) {
+        console.warn('Saved accident map unavailable', error);
+        fc = emptyFC();
+        label = 'Data unavailable';
+      }
+    }
     fc = clientFilter(fc, filters);
     return { fc, label };
   }
@@ -569,7 +581,7 @@
   }
 
   function updateHotspots(fc) {
-    const areaMap = {};
+    const areaMap = Object.create(null);
     fc.features.forEach(f => {
       const p = f.properties;
       const a = p.area || 'Unknown';
@@ -712,7 +724,7 @@
       const { fc, label } = await loadAll(filters);
       lastFC = fc;
 
-      const badge = document.getElementById('data-source-badge');
+      const badge = document.getElementById('last-updated');
       if (badge) badge.textContent = label;
 
       setDownloadLinks(filters);

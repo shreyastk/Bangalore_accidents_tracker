@@ -1,18 +1,27 @@
+import { readPublicData } from './public-data.js';
+
 export function summarize(rows) {
+  return summarizeAreas(rows.map(row => ({
+    area: row.area, total: 1,
+    fatal: Number(row.severity === 'fatal'), serious: Number(row.severity === 'serious'),
+  })));
+}
+
+// Supabase groups by area and zone. Combine zones before ranking each area.
+function summarizeAreas(rows) {
   const areas = new Map();
-  let fatal = 0, serious = 0;
+  const counts = { total: 0, fatal: 0, serious: 0 };
   for (const row of rows) {
-    if (row.severity === 'fatal') fatal++;
-    if (row.severity === 'serious') serious++;
     const area = row.area?.trim();
-    if (!area) continue;
-    if (!areas.has(area)) areas.set(area, { area, total: 0, fatal: 0, serious: 0 });
-    const entry = areas.get(area);
-    entry.total++;
-    if (row.severity === 'fatal' || row.severity === 'serious') entry[row.severity]++;
+    if (area && !areas.has(area)) areas.set(area, { area, total: 0, fatal: 0, serious: 0 });
+    for (const key of ['total', 'fatal', 'serious']) {
+      const value = Number(row[key]);
+      counts[key] += value;
+      if (area) areas.get(area)[key] += value;
+    }
   }
   return {
-    counts: { total: rows.length, fatal, serious },
+    counts,
     areaCount: areas.size,
     hotspots: [...areas.values()].sort((a, b) => b.total - a.total).slice(0, 5),
   };
@@ -24,22 +33,31 @@ async function getJson(url) {
   return response.json();
 }
 
-export async function loadOverview(apiBase) {
+export async function loadOverview(apiBase, config = globalThis.window?.BAT_CONFIG) {
   if (apiBase) {
     try {
       const api = apiBase.replace(/\/$/, '');
       const [meta, collection] = await Promise.all([
         getJson(api + '/api/meta'), getJson(api + '/api/accidents'),
       ]);
-      const { hotspots } = summarize(collection.features.map(f => f.properties));
+      const summary = summarize(collection.features.map(f => f.properties));
+      if (summary.counts.total > meta.counts?.total) return { ...summary, snapshot: false };
       if (!meta.counts || !Array.isArray(meta.areas)) throw new Error('Missing incident totals');
-      return { counts: meta.counts, areaCount: meta.areas.length, hotspots, snapshot: false };
+      return { counts: meta.counts, areaCount: meta.areas.length, hotspots: summary.hotspots, snapshot: false };
     } catch (error) {
-      console.warn('Using the published accident dataset', error);
+      console.warn('Overview API unavailable', error);
     }
   }
 
-  // Static hosts have no Express API. Match the dashboard's public map records.
+  if (config?.supabaseUrl) {
+    try {
+      const groups = await readPublicData('get_stats_by_area', config);
+      return { ...summarizeAreas(groups), snapshot: false };
+    } catch (error) {
+      console.warn('Public statistics unavailable', error);
+    }
+  }
+
   const rows = await getJson('accident_data.json');
   const active = rows.filter(r => r?.status === 'active' && r.hasCoords &&
     r.lat != null && r.lng != null && ['fatal', 'serious', 'minor'].includes(r.severity));
