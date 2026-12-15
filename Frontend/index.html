@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json">
   <title>Bangalore Accidents Tracker</title>
   <meta name="description"
-    content="Real-time accident heatmap, hotspot rankings, and community reporting for Bangalore road safety. Track, report, and analyze road accidents across Bangalore.">
+    content="Accident heatmap, hotspot rankings, and community reporting for Bangalore road safety. Track, report, and analyze road accidents across Bangalore.">
   <link rel="stylesheet" href="css/main.css">
 
   <style>
@@ -225,8 +225,8 @@
           <span class="highlight">Accident Tracker</span>
         </h1>
         <p class="hero-desc">
-          Every road accident across the city, mapped and analyzed in one place.
-          Explore hotspots, track severity, and help make Bangalore safer.
+          Explore reported road accidents across Bangalore.
+          Find hotspots, track severity, and help make Bangalore safer.
         </p>
         <div class="hero-cta">
           <a href="dashboard.html" class="btn btn-primary btn-lg" id="hero-dashboard-btn">View Live Map</a>
@@ -244,31 +244,32 @@
             <div class="stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             </div>
-            <div class="stat-number" id="stat-total-num">0</div>
+            <div class="stat-number" id="stat-total-num">—</div>
             <div class="stat-label">Total Incidents Tracked</div>
           </div>
           <div class="stat-card stat-card-fatal" style="animation-delay:0.1s;" id="stat-fatal">
             <div class="stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             </div>
-            <div class="stat-number" id="stat-fatal-num">0</div>
+            <div class="stat-number" id="stat-fatal-num">—</div>
             <div class="stat-label">Fatal Accidents</div>
           </div>
           <div class="stat-card stat-card-serious" style="animation-delay:0.2s;" id="stat-serious">
             <div class="stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             </div>
-            <div class="stat-number" id="stat-serious-num">0</div>
-            <div class="stat-label">Serious Injuries</div>
+            <div class="stat-number" id="stat-serious-num">—</div>
+            <div class="stat-label">Serious Accidents</div>
           </div>
           <div class="stat-card stat-card-minor" style="animation-delay:0.3s;" id="stat-minor">
             <div class="stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
-            <div class="stat-number" id="stat-minor-num">0</div>
+            <div class="stat-number" id="stat-areas-num">—</div>
             <div class="stat-label">Areas Covered</div>
           </div>
         </div>
+        <p id="data-source" style="margin-top:var(--space-md); text-align:center; color:var(--text-secondary)" role="status"></p>
       </div>
     </section>
 
@@ -345,33 +346,10 @@
   <script src="js/page-effects.js"></script>
   <script src="js/pwa.js"></script>
   <script src="js/i18n.js"></script>
-  <script>
-    // Update nav auth
+  <script type="module">
+    import { loadOverview } from './js/home-data.js';
+
     window.Auth.updateNavAuth();
-
-    // Populate stats from PostgreSQL
-    async function loadLiveStats() {
-      try {
-        const API = (window.BAT_CONFIG?.apiBase || 'http://localhost:3000').replace(/\/$/, '');
-        const res = await fetch(`${API}/api/meta`);
-        if (res.ok) {
-          const data = await res.json();
-          const counts = data.counts || { total: 0, fatal: 0, serious: 0, minor: 0 };
-          document.getElementById('stat-total-num').textContent = counts.total;
-          document.getElementById('stat-fatal-num').textContent = counts.fatal;
-          document.getElementById('stat-serious-num').textContent = counts.serious;
-          document.getElementById('stat-minor-num').textContent = data.areas?.length || 0;
-
-          // Trigger animations
-          const counters = document.querySelectorAll('.stat-number');
-          counters.forEach(c => animateCounter(c, parseInt(c.textContent)));
-        }
-      } catch (e) {
-        console.error('Failed to load live stats', e);
-      }
-    }
-
-    loadLiveStats();
 
     function animateCounter(el, target) {
       if (isNaN(target) || target === 0) return;
@@ -387,53 +365,51 @@
       requestAnimationFrame(step);
     }
 
-    async function loadRankings() {
-      try {
-        const API = (window.BAT_CONFIG?.apiBase || 'http://localhost:3000').replace(/\/$/, '');
-        const res = await fetch(`${API}/api/accidents`);
-        if (res.ok) {
-          const fc = await res.json();
-          const areaMap = {};
-          fc.features.forEach(f => {
-            const p = f.properties;
-            if (!areaMap[p.area]) areaMap[p.area] = { area: p.area, total: 0, fatal: 0, serious: 0, minor: 0 };
-            areaMap[p.area].total++;
-            areaMap[p.area][p.severity]++;
-          });
-          const hotspots = Object.values(areaMap)
-            .sort((a, b) => b.total - a.total)
-            .slice(0, 5);
-
-          const container = document.getElementById('index-hotspots-container');
-          if (!container) return;
-          if (!hotspots.length) {
-            container.innerHTML = '<div class="hotspots-empty">No accident data available yet.</div>';
-            return;
-          }
-          container.innerHTML = hotspots.map((h, i) => `
-            <div style="display:flex; align-items:center; justify-content:space-between; padding: 16px; background: #ffffff; border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-bottom: 12px; box-shadow: var(--shadow-sm); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='var(--shadow-md)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='var(--shadow-sm)';">
-              <div style="display:flex; align-items:center; gap: 16px;">
-                <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: #fff; display:flex; align-items:center; justify-content:center; font-weight: 700; font-size: 14px; flex-shrink:0;">${i + 1}</div>
-                <div>
-                  <div style="font-weight: 700; color: var(--text-primary); font-size: 16px;">${h.area || 'Unknown Area'}</div>
-                  <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px; display: flex; gap: 8px;">
-                    <span style="background: var(--color-fatal-bg); color: var(--color-fatal); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${h.fatal} Fatal</span>
-                    <span style="background: var(--color-serious-bg); color: var(--color-serious); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${h.serious} Serious</span>
-                  </div>
-                </div>
-              </div>
-              <div style="text-align:right;">
-                <div style="font-size: 24px; font-weight: 900; color: var(--text-primary); line-height: 1;">${h.total}</div>
-                <div style="font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform:uppercase; margin-top: 4px;">Incidents</div>
+    function renderHotspots(container, hotspots) {
+      if (!hotspots.length) {
+        container.innerHTML = '<div class="hotspots-empty">No accident data available yet.</div>';
+        return;
+      }
+      container.innerHTML = hotspots.map((h, i) => `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding: 16px; background: #ffffff; border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-bottom: 12px; box-shadow: var(--shadow-sm); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='var(--shadow-md)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='var(--shadow-sm)';">
+          <div style="display:flex; align-items:center; gap: 16px;">
+            <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: #fff; display:flex; align-items:center; justify-content:center; font-weight: 700; font-size: 14px; flex-shrink:0;">${i + 1}</div>
+            <div>
+              <div style="font-weight: 700; color: var(--text-primary); font-size: 16px;"><span class="hotspot-area"></span></div>
+              <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px; display: flex; gap: 8px;">
+                <span style="background: var(--color-fatal-bg); color: var(--color-fatal); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${h.fatal} Fatal</span>
+                <span style="background: var(--color-serious-bg); color: var(--color-serious); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${h.serious} Serious</span>
               </div>
             </div>
-          `).join('');
-        }
-      } catch (e) {
-        console.error('Failed to load rankings', e);
-      }
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size: 24px; font-weight: 900; color: var(--text-primary); line-height: 1;">${h.total}</div>
+            <div style="font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform:uppercase; margin-top: 4px;">Incidents</div>
+          </div>
+        </div>
+      `).join('');
+      container.querySelectorAll('.hotspot-area').forEach((el, i) => {
+        el.textContent = hotspots[i].area;
+      });
     }
-    loadRankings();
+
+    const container = document.getElementById('index-hotspots-container');
+    const source = document.getElementById('data-source');
+    try {
+      const { counts, areaCount, hotspots, snapshot } = await loadOverview(window.BAT_CONFIG?.apiBase);
+      const totals = { total: counts.total, fatal: counts.fatal, serious: counts.serious, areas: areaCount };
+      for (const [key, value] of Object.entries(totals)) {
+        const el = document.getElementById(`stat-${key}-num`);
+        el.textContent = value;
+        animateCounter(el, value);
+      }
+      if (snapshot) source.textContent = 'These counts and rankings use the published map dataset.';
+      renderHotspots(container, hotspots);
+    } catch (error) {
+      console.error('Could not load the accident overview', error);
+      source.textContent = 'Incident counts are temporarily unavailable.';
+      container.innerHTML = '<div class="hotspots-empty">Could not load hotspot rankings. Please try again later.</div>';
+    }
   </script>
 </body>
 
